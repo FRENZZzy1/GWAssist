@@ -189,9 +189,37 @@ function Num({ label, value, onChange }) {
 function Check({ label, on, set }) {
   return <label className="check"><input type="checkbox" checked={!!on} onChange={(e) => set(e.target.checked)} />{label}</label>;
 }
-function Status({ title, bad, warn }) {
-  const [state, why, cls] = bad.length ? ["Disqualified", bad, "bad"] : warn.length ? ["At Risk", warn, "warn"] : ["Eligible", [], "good"];
-  return <div className="card"><h3>{title}</h3><h2 className={cls}>{state}</h2>{why.map((w) => <p key={w}>{w}</p>)}</div>;
+function Status({ title, checks }) {
+  const has = (k) => checks.some(([s]) => s === k);
+  const [state, cls, why] = has("bad") ? ["Disqualified", "bad", "May requirement na hindi naabot. Tingnan ang may markang Hindi pasado."]
+    : has("warn") ? ["At Risk", "warn", "Posible pa, pero may dapat kang ayusin o habulin."]
+    : ["Eligible", "good", "Pasado ka sa lahat ng checks base sa nilagay mong data."];
+  return (
+    <div className="card"><h3>{title}</h3><h2 className={cls}>{state}</h2><p>{why}</p>
+      <ul className="checks">
+        {checks.map(([s, label, detail]) => (
+          <li key={label} className={s}><b>{label}</b><em>{{ ok: "Pasado", warn: "At risk", bad: "Hindi pasado" }[s]}</em><span>{detail}</span></li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Journey({ c, tiers }) {
+  const at = (v) => `${(2 - Math.min(2, Math.max(1, v))) * 100}%`;
+  const next = [...tiers].reverse().find((t) => c !== null && c > t[1]);
+  return (
+    <div className="journey">
+      <p>{c === null ? "Ilagay ang grades mo para makita kung nasaan ka na." : next ? `${(c - next[1]).toFixed(2)} na lang ang ibababa ng GWA mo para sa ${next[0]} range.` : `Nasa ${tiers[0][0]} range ang GWA mo!`}</p>
+      <div className="track">
+        <i style={{ width: c === null ? 0 : at(c) }} />
+        {tiers.map(([n, v]) => <span key={n} className={c !== null && c <= v ? "hit" : ""} style={{ left: at(v) }} title={`${n}: ${v.toFixed(2)}`}></span>)}
+        {c !== null && <b style={{ left: at(c) }} />}
+      </div>
+      <div className="legend">{[...tiers].reverse().map(([n, v]) => <small key={n}>{n} {v.toFixed(2)}</small>)}</div>
+      <small>Batay sa GWA lang. Tingnan ang Honors tab para sa ibang requirements.</small>
+    </div>
+  );
 }
 
 export default function App() {
@@ -238,13 +266,36 @@ export default function App() {
   const c = all.v === null ? null : +all.v.toFixed(2);
   const tier = tiers.find((t) => c !== null && c <= t[1]);
   const inc = marks.includes("INC") || F.inc;
-  const warn = c === null ? ["No grades yet."] : !tier ? [`${f2(c)} is outside the 1.50 cutoff.`] : inc ? [`${tier[0]} range, but an INC is unresolved.`] : [];
 
-  const deanBad = [];
-  if (term.v !== null && +term.v.toFixed(2) > 1.5) deanBad.push("Term GWA is outside 1.50.");
-  if (rows[S.sel].some((r) => r[0] > 2)) deanBad.push("A grade is lower than 2.00.");
-  if (!F.load) deanBad.push("Not on regular load.");
-  if (F.disc) deanBad.push("Disciplinary sanction.");
+
+  const low = list.slice(0, now + 1).flat().filter((s) => !mark(s) && grade(scoreOf(s), cuts).g > 2).map((s) => s.name);
+  const manual = perTerm.slice(0, now + 1).some((t) => !t.auto && t.u);
+  const incs = list.slice(0, now + 1).flat().filter((s) => mark(s) === "INC").map((s) => s.name);
+  const gwaCheck = c === null ? ["warn", "Cumulative GWA", "Wala pang grades. Maglagay muna sa Grades o All terms tab."]
+    : !tier ? ["warn", "Cumulative GWA", `${f2(c)} ang GWA mo. Kailangan ay 1.50 o mas mababa, kaya ${(c - 1.5).toFixed(2)} pa ang kulang.`]
+    : ["ok", "Cumulative GWA", `${f2(c)} ang GWA mo, pasok sa ${tier[0]}. May ${(tier[1] - c).toFixed(2)} na palugit bago lumampas sa ${tier[1].toFixed(2)}.`];
+  const offense = F.disc ? ["bad", "Major offense", "Naka-check na may major offense, kaya hindi puwede sa honors."] : ["ok", "Major offense", "Walang naka-record na major offense."];
+  const honorChecks = [
+    gwaCheck,
+    !F.new25 ? ["ok", "Grade requirement", "Admit bago SY 2025–2026: maaaring dating grading matrix ang gamit. I-confirm sa Registrar."]
+      : low.length || F.under2 || grades.some((g) => g > 2) ? ["bad", "Walang grade na mas mababa sa 2.00", low.length ? `Lumampas sa 2.00: ${low.join(", ")}.` : "May grade o term GWA na mas mababa sa 2.00."]
+      : ["ok", "Walang grade na mas mababa sa 2.00", manual ? "Walang nakita, pero may terms na GWA lang ang nilagay kaya hindi na-check ang bawat subject doon." : "Lahat ng may grade ay 2.00 o mas mataas ang standing."],
+    F.res ? ["ok", "75% units sa STI", "Naka-check na naabot mo ito."] : ["bad", "75% units sa STI", "Kulang sa 75% ang units na kinuha sa STI."],
+    offense,
+    inc ? ["warn", "Incomplete (INC)", incs.length ? `Ayusin muna ang INC sa: ${incs.join(", ")}.` : "May unresolved INC na kailangang ayusin."] : ["ok", "Incomplete (INC)", "Walang unresolved INC."],
+  ];
+  const counted = list[S.sel].filter((s) => !mark(s)).length;
+  const t2 = term.v === null ? null : +term.v.toFixed(2);
+  const lowTerm = list[S.sel].filter((s) => !mark(s) && grade(scoreOf(s), cuts).g > 2).map((s) => s.name);
+  const deanChecks = [
+    t2 === null ? ["warn", "Term GWA", "Wala pang grade sa term na ito."]
+      : t2 > 1.5 ? ["bad", "Term GWA", `${f2(t2)} ang term GWA mo. Kailangan ay 1.50 o mas mababa.`]
+      : ["ok", "Term GWA", `${f2(t2)} ang term GWA mo, pasok sa 1.50.`],
+    lowTerm.length ? ["bad", "Walang grade na mas mababa sa 2.00", `Lumampas sa 2.00: ${lowTerm.join(", ")}.`] : ["ok", "Walang grade na mas mababa sa 2.00", "Walang nakitang lumampas sa term na ito."],
+    term.auto && rows[S.sel].filter((r) => r[0]).length < counted ? ["warn", "Kumpletong grades", `${counted - rows[S.sel].filter((r) => r[0]).length} subject pa ang walang grade.`] : ["ok", "Kumpletong grades", "Walang kulang na nakita."],
+    F.load ? ["ok", "Regular load", "Naka-check na regular load ka."] : ["bad", "Regular load", "Hindi naka-regular load."],
+    offense,
+  ];
 
   const setScore = (id, k, v) => setBook({ sc: { ...book.sc, [id]: { ...book.sc[id], [k]: v } } });
   const setList = (items) => setBook({ list: list.map((t, i) => (i === S.sel ? items : t)) });
@@ -284,13 +335,14 @@ export default function App() {
           <div><Count v={term.v} />Semestral GWA</div>
           <div><Count v={all.v} />Cumulative GWA</div>
         </div>
+        <Journey c={c} tiers={tiers} />
         <button onClick={() => up({ course: "" })}>Palitan ang course</button>
         <button onClick={() => setBook({ now: null })}>Palitan ang year/sem</button>
         <button onClick={() => up({ dark: !S.dark })}>Dark mode</button>
         <button onClick={(e) => { const b = e.currentTarget; if (b.dataset.armed) return setS(START); b.dataset.armed = "1"; b.textContent = "Tap ulit para burahin"; setTimeout(() => { delete b.dataset.armed; b.textContent = "Start fresh"; }, 3000); }}>Start fresh</button>
       </div></header>
       <main className="w">
-      <nav>{["Grades", "All terms", "Honors", "Guide"].map((t) => <button key={t} aria-selected={tab === t} onClick={() => setTab(t)}>{t}</button>)}</nav>
+      <nav>{["Grades", "All terms", "Honors", "Guide"].map((t) => <button key={t} aria-selected={tab === t} onClick={() => setTab(t)}><svg aria-hidden="true" viewBox="0 0 24 24"><path d={{ Grades: "M4 20h4L19 9l-4-4L4 16z", "All terms": "M4 6h16M4 12h16M4 18h16", Honors: "M12 3l3 6 6 1-4.500 4 1 6-5.500-3-5.500 3 1-6L3 10l6-1z", Guide: "M5 4h14v16H5zM9 9h6M9 13h6" }[t]} /></svg>{t}</button>)}</nav>
       <section key={tab}>
         {tab === "Grades" && <>
           <select value={S.sel} onChange={(e) => up({ sel: +e.target.value })}>{TERMS.slice(0, now + 1).map((t, i) => <option key={t} value={i}>{t}{i === now ? " (current)" : ""}</option>)}</select>
@@ -299,12 +351,17 @@ export default function App() {
             found.forEach(({ id, p, m, pf, f }) => { sc[id] = { ...sc[id], p, m, pf, f }; });
             setBook({ sc });
           }} />
+          {(() => {
+            const counted = list[S.sel].filter((s) => !mark(s));
+            const done = counted.filter((s) => grade(scoreOf(s), cuts).g).length;
+            return <div className="card progress"><b>{TERMS[S.sel]}</b><span>{done} of {counted.length} subjects may grade na{done && done === counted.length ? ", kumpleto na" : ""}</span><div className="bar"><i style={{ width: `${counted.length ? (done / counted.length) * 100 : 0}%` }} /></div></div>;
+          })()}
           <div className="list">
             {list[S.sel].map((s) => {
               const sc = book.sc[s.id] || {};
               const r = grade(scoreOf(s), cuts);
               return (
-                <details className="card" key={s.id} open={open === s.id}>
+                <details className={`card ${mark(s) ? "ex" : !r.g ? "" : r.g <= 1.5 ? "top" : r.g <= 3 ? "pass" : "fail"}`} key={s.id} open={open === s.id}>
                   <summary onClick={(e) => { e.preventDefault(); setOpen(open === s.id ? null : s.id); }}>
                     <span><b>{s.name || "Bagong subject"}</b><small>{s.units} units</small></span>
                     <strong>{mark(s) || (r.g ? r.g.toFixed(2) : "＋")}</strong>
@@ -342,8 +399,8 @@ export default function App() {
           </div>;
         })}</div>}
         {tab === "Honors" && <div className="grid">
-          <Status title="Honors standing" bad={dq} warn={warn} />
-          <Status title="Dean’s List (this term)" bad={deanBad} warn={term.v === null ? ["No grades yet."] : []} />
+          <Status title={S.course === "other" ? "Honors standing" : "Latin honor standing"} checks={honorChecks} />
+          <Status title="Dean’s List (this term)" checks={deanChecks} />
           <div className="card"><h3>Eligibility checks</h3>
             {[["under2", "May grade na mas mababa sa 2.00"], ["new25", "Admit year SY 2025–2026 o mas bago"], ["res", "75% ng units ay sa STI"], ["disc", "May major offense"], ["inc", "May unresolved INC"], ["load", "Regular load"]].map(([k, n]) => <Check key={k} label={n} on={F[k]} set={flag(k)} />)}
           </div>
@@ -441,4 +498,18 @@ main.w{padding-top:22px}nav{gap:10px;padding:10px 0;margin-bottom:18px}
 section>*{margin-bottom:22px}section>.card{padding:22px}section>.list,section>.grid{gap:22px;margin:22px 0}.list>.card,.grid>.card{padding:22px;margin:0}
 .scores{gap:14px;margin:16px 0}.row{gap:12px}.card h3{margin-bottom:12px}
 @media(max-width:600px){header{padding:20px 6px}header .stats{gap:12px;margin:18px 0}header .stats>div{padding:14px}header button{margin:0 6px 8px 0}nav{margin:0;padding:10px 10px calc(10px + env(safe-area-inset-bottom));gap:6px}main.w{padding-top:16px;padding-bottom:110px}section>*{margin-bottom:18px}section>.list,section>.grid{gap:16px}.list>.card,.grid>.card,section>.card{padding:18px}}
+.journey{margin:0 0 22px;padding:18px 20px;border-radius:20px;background:#ffffff17;border:1px solid #ffffff30}.journey p{margin:0 0 30px;font-weight:600;font-size:1.05rem}
+.track{position:relative;height:10px;border-radius:9px;background:#ffffff2b;margin:0 14px 24px}.track i{position:absolute;inset:0 auto 0 0;border-radius:9px;background:linear-gradient(90deg,#6fd4ff,#ffd100);transition:width 1s}
+.track span{position:absolute;top:-7px;translate:-50% 0;font-size:1.1rem;color:#c3cde6;transition:.4s}.track span.hit{color:#ffd100;text-shadow:0 0 12px #ffd100}.track b{position:absolute;bottom:8px;translate:-50% 0;font-size:1.5rem;transition:left 1s;animation:hop 1.8s ease-in-out infinite}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-bottom:8px}.journey>small{opacity:.75}
+nav em{display:block;font-style:normal;font-size:1.25rem;line-height:1.2}nav button{padding:8px 4px}
+.list>details{border-left:6px solid var(--line)}.list>details.top{border-left-color:#ffb800}.list>details.pass{border-left-color:#1a9a5b}.list>details.fail{border-left-color:#d93a30}.list>details.ex{opacity:.78}
+summary strong{min-width:64px;text-align:center;padding:6px 12px;border-radius:999px;background:color-mix(in srgb,var(--link) 12%,transparent)}.top summary strong{background:#ffd100;color:#06245c}
+.progress span{display:block;color:var(--mute);margin-top:4px}.progress .bar{margin-top:10px}
+@keyframes hop{50%{transform:translateY(-6px)}}
+nav svg{display:block;width:22px;height:22px;margin:0 auto 2px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.track span{top:-3px;width:16px;height:16px;border-radius:50%;background:#c3cde6;border:3px solid #06245c}.track span.hit{background:#ffd100;box-shadow:0 0 12px #ffd100}.track b{bottom:12px;width:14px;height:14px;border-radius:50% 50% 50% 0;rotate:-45deg;background:#fff}
+@keyframes hop{50%{transform:translate(3px,3px)}}
+.checks{list-style:none;padding:0;margin:14px 0 0}.checks li{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:12px 0 12px 12px;border-top:1px solid var(--line);border-left:4px solid var(--ok)}.checks li.warn{border-left-color:var(--warn)}.checks li.bad{border-left-color:var(--bad)}
+.checks em{font-style:normal;font-weight:600;font-size:.85rem;color:var(--ok)}.checks .warn em{color:var(--warn)}.checks .bad em{color:var(--bad)}.checks span{grid-column:1/-1;color:var(--mute)}
 `;
