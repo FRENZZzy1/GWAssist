@@ -361,7 +361,7 @@ export default function App() {
               const sc = book.sc[s.id] || {};
               const r = grade(scoreOf(s), cuts);
               return (
-                <details className={`card ${mark(s) ? "ex" : !r.g ? "" : r.g <= 1.5 ? "top" : r.g <= 3 ? "pass" : "fail"}`} key={s.id} open={open === s.id}>
+                <details className={`card ${mark(s) ? "ex" : !r.g ? "" : r.g <= 1.5 ? "best" : r.g <= 3 ? "pass" : "fail"}`} key={s.id} open={open === s.id}>
                   <summary onClick={(e) => { e.preventDefault(); setOpen(open === s.id ? null : s.id); }}>
                     <span><b>{s.name || "Bagong subject"}</b><small>{s.units} units</small></span>
                     <strong>{mark(s) || (r.g ? r.g.toFixed(2) : "＋")}</strong>
@@ -503,8 +503,8 @@ section>*{margin-bottom:22px}section>.card{padding:22px}section>.list,section>.g
 .track span{position:absolute;top:-7px;translate:-50% 0;font-size:1.1rem;color:#c3cde6;transition:.4s}.track span.hit{color:#ffd100;text-shadow:0 0 12px #ffd100}.track b{position:absolute;bottom:8px;translate:-50% 0;font-size:1.5rem;transition:left 1s;animation:hop 1.8s ease-in-out infinite}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-bottom:8px}.journey>small{opacity:.75}
 nav em{display:block;font-style:normal;font-size:1.25rem;line-height:1.2}nav button{padding:8px 4px}
-.list>details{border-left:6px solid var(--line)}.list>details.top{border-left-color:#ffb800}.list>details.pass{border-left-color:#1a9a5b}.list>details.fail{border-left-color:#d93a30}.list>details.ex{opacity:.78}
-summary strong{min-width:64px;text-align:center;padding:6px 12px;border-radius:999px;background:color-mix(in srgb,var(--link) 12%,transparent)}.top summary strong{background:#ffd100;color:#06245c}
+.list>details{border-left:6px solid var(--line)}.list>details.best{border-left-color:#ffb800}.list>details.pass{border-left-color:#1a9a5b}.list>details.fail{border-left-color:#d93a30}.list>details.ex{opacity:.78}
+summary strong{min-width:64px;text-align:center;padding:6px 12px;border-radius:999px;background:color-mix(in srgb,var(--link) 12%,transparent)}.best summary strong{background:#ffd100;color:#06245c}
 .progress span{display:block;color:var(--mute);margin-top:4px}.progress .bar{margin-top:10px}
 @keyframes hop{50%{transform:translateY(-6px)}}
 nav svg{display:block;width:22px;height:22px;margin:0 auto 2px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
